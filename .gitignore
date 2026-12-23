@@ -1,0 +1,43 @@
+# Build outputs
+target/
+backend/target/
+dist/
+frontend/dist/
+*.jar
+*.war
+*.tsbuildinfo
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+application-local.yml
+
+# Local-only scripts containing demo account hashes
+scripts/seed_atlas_demo_data.py
+
+# Python
+__pycache__/
+*.py[cod]
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/

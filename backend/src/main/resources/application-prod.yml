@@ -1,0 +1,11 @@
+# Production profile — strictly requires MongoDB Atlas URI and replica-set transactions.
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI}
+      database: ${MONGODB_DATABASE:tomato_live}
+      auto-index-creation: true
+
+app:
+  mongodb:
+    transactions-enabled: true
