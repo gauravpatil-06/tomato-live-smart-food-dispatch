@@ -557,6 +557,4 @@ No public production deployment URLs are claimed yet.
 
 Built with Java, Spring Boot, React, TypeScript and MongoDB Atlas.
 
-**AccioJob India AI Open Round 2**
-
 </div>
