@@ -6,7 +6,7 @@
 
 A full-stack food delivery platform featuring role-based dashboards, MongoDB geospatial nearest-rider dispatch, Server-Sent Events live tracking, webhook-verified simulated payments, and grounded AI customer support.
 
-Developed for the **AccioJob India AI Open Round 2 – Software Engineer (Backend) Challenge**.
+An independent full-stack project focused on scalable food delivery, intelligent rider dispatch, and real-time order tracking.
 
 <p>
   <img src="https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21" />
