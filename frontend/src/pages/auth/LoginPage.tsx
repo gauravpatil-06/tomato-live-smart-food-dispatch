@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Flame, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Flame, Loader2, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { SmartImage } from '../../components/common/SmartImage';
 import { getHomePathForRole, useAuth } from '../../context/AuthContext';
@@ -85,12 +85,19 @@ export const LoginPage: React.FC = () => {
       {/* Right Form */}
       <div className="flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md card p-7 sm:p-8 space-y-6">
-          <div className="lg:hidden flex justify-center">
-            <Link to="/" className="inline-flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-[#E53935] text-white flex items-center justify-center">
-                <Flame className="w-5 h-5" />
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#64748B] hover:text-[#172033] transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Home
+            </Link>
+            <Link to="/" className="lg:hidden inline-flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-[#E53935] text-white flex items-center justify-center">
+                <Flame className="w-4 h-4" />
               </div>
-              <span className="text-lg font-extrabold text-[#172033]">
+              <span className="text-base font-extrabold text-[#172033]">
                 TOMATO <span className="text-[#E53935]">LIVE</span>
               </span>
             </Link>

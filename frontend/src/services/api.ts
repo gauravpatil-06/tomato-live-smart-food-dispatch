@@ -11,7 +11,7 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  // No short client timeout so Render cold starts and slower connections complete cleanly.
 });
 
 api.interceptors.request.use((config) => {

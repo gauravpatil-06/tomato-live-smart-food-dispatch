@@ -53,9 +53,16 @@ export function getPaymentStatusBadge(status: PaymentStatus): string {
 
 export function extractErrorMessage(err: unknown, fallback = 'Request failed'): string {
   if (typeof err === 'object' && err !== null) {
-    const anyErr = err as { response?: { data?: { message?: string } }; message?: string };
+    const anyErr = err as {
+      code?: string;
+      response?: { data?: { message?: string } };
+      message?: string;
+    };
     if (anyErr.response?.data?.message) {
       return anyErr.response.data.message;
+    }
+    if (anyErr.code === 'ECONNABORTED' || /timeout.*exceeded/i.test(anyErr.message || '')) {
+      return 'Server is taking longer to respond. Please try again in a moment.';
     }
     if (anyErr.message) {
       return anyErr.message;
