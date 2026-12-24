@@ -2,7 +2,7 @@
 
 TOMATO LIVE is a full-stack food order dispatch and real-time tracking system built with React (Vite + TypeScript), Spring Boot 3.4.5 (Java 21), and MongoDB Atlas (`tomato_live`).
 
-This document describes the architecture as implemented in the repository. Planned deployment targets are explicitly marked as planned.
+This document describes the architecture as implemented in the repository and deployed on Vercel (frontend), Render (backend), and MongoDB Atlas (database).
 
 ## 1. High-Level System Architecture
 
@@ -69,6 +69,7 @@ flowchart LR
 |---|---|---|
 | Security | `SecurityConfig`, `JwtAuthenticationFilter`, `JwtService` | Stateless JWT authentication, BCrypt password hashing, role-based authorization (`CUSTOMER`, `RESTAURANT`, `RIDER`, `ADMIN`), CORS configuration, and async/error dispatcher handling for SSE |
 | Authentication | `AuthController`, `AuthService` | User registration (`POST /api/auth/signup`, blocking public `ADMIN`), login (`POST /api/auth/login`), and live profile sync (`GET /api/auth/me`) |
+| Profile and Avatars | `ProfileController`, `ProfileService`, `AvatarImageProcessor`, `AvatarStorageService` | Authenticated profile retrieval/edit (`GET`/`PUT /api/profile`), magic-byte image validation, metadata stripping, `512×512` resize and compression, and MongoDB GridFS storage (`POST`/`GET`/`DELETE /api/profile/avatar`) |
 | Restaurants and Menus | `RestaurantController` | Authenticated listing (`GET /api/restaurants`), public branded catalog without emails (`GET /api/restaurants/public`), menu management, and pickup coordinates (`POST /api/restaurants/{id}/location`) |
 | Orders | `OrderController`, `OrderService`, `OrderStateMachine` | Idempotent order creation, ownership checks, strict lifecycle transitions, payment gating, and server-signed mock payment trigger (`POST /api/orders/{id}/pay`) |
 | Rider Location | `RiderController`, `RiderLocationService`, `GeoUtils` | Location pings (`POST /api/riders/{id}/location`), availability toggle (`POST /api/riders/{id}/offline`), 60-second staleness check, `2dsphere` nearby rider queries, and Haversine ETA calculation |
@@ -137,7 +138,8 @@ flowchart LR
 | `RestaurantDashboard` | `/restaurant` | `RESTAURANT` | Order queue with payment status separation, Accept/Reject/Mark READY actions, dispatch retry and pickup coordinate setup, category-dropdown Add Menu Item form, category-grouped Published Menu, and status analytics chart |
 | `RiderDashboard` | `/rider` | `RIDER` | Mobile-friendly online/offline toggle with GPS polling every 5 seconds, race-guarded browser geolocation callbacks, real-time pending offers with 30-second countdown, Accept/Reject actions, delivery capacity bar, and Pickup/Delivered controls |
 | `AdminDashboard` | `/admin` | `ADMIN` | Full visibility over all Atlas records, exact totals, account breakdown (`SEEDED`, `REGISTERED`, `EVALUATION`, `VERIFICATION`), order monitor with customer names, rider fleet with emails and types, payment event log, status charts, and health status |
-| `AuthContext` | Shared | All | Persists JWT and user summary in `localStorage` and synchronizes profile updates from `GET /api/auth/me` on load |
+| `AuthContext` | Shared | All | Persists JWT and user summary in `localStorage`, synchronizes updates from `GET /api/auth/me` on load, and updates sidebar name/avatar immediately after profile edits |
+| `ProfilePage` and `useAuthenticatedAvatarUrl` | Dashboard tab | All roles | Shared profile view/edit UI and avatar upload/preview/replace/remove controls; fetches `GET /api/profile/avatar` via Axios Blob with `Bearer` JWT so raw GridFS IDs are never exposed; falls back to initials when no avatar exists |
 | `trackingService.ts` | Shared | `CUSTOMER`, `RIDER`, `RESTAURANT`, `ADMIN` | Uses native `EventSource` with token query parameter support to subscribe to order tracking and rider offer streams |
 
 ## 3. Order Lifecycle State Machine
@@ -270,13 +272,46 @@ Real-time updates use Server-Sent Events (`SseEmitter`) with a 30-minute timeout
 - **LLM integration**: Calls the configured Groq Chat Completions API (`GROQ_API_KEY`, `GROQ_MODEL`, default `llama-3.3-70b-versatile`) with a 10-second timeout (`GROQ_TIMEOUT_MS`).
 - **Safe fallback**: If `GROQ_API_KEY` is blank or the Groq call fails, returns a deterministic summary strictly derived from MongoDB records with `source = "DATABASE_FALLBACK"`.
 
-## 9. Data Model and Key Indexes
+## 9. Profile Management and MongoDB GridFS Storage
+
+Profile management is implemented across all four roles (`CUSTOMER`, `RESTAURANT`, `RIDER`, `ADMIN`) without external image-hosting dependencies.
+
+### Endpoints
+
+| Method | Endpoint | Auth | Behavior |
+|---|---|---|---|
+| `GET` | `/api/profile` | JWT | Returns safe `ProfileResponse` (excludes `passwordHash` and `avatarGridFsId`) with role-specific read-only counts |
+| `PUT` | `/api/profile` | JWT | Targeted MongoDB update strictly for `name`, `phone`, `address`, and `updatedAt` on `actor.getId()`; `email`, `role`, `id`, and capacity remain immutable |
+| `POST` | `/api/profile/avatar` | JWT | Validates, resizes, compresses, strips metadata, stores in GridFS, updates user reference, and deletes the previous GridFS file |
+| `GET` | `/api/profile/avatar` | JWT | Streams the authenticated user's image bytes with `Content-Type`, `Cache-Control: private, max-age=3600`, and `X-Content-Type-Options: nosniff` |
+| `DELETE` | `/api/profile/avatar` | JWT | Atomically unsets avatar references on the user doc and removes the GridFS file (safe on repeated calls or missing files) |
+
+### Validation, Compression, and Storage Flow
+
+```mermaid
+flowchart LR
+    UI["ProfilePage (React)"] -->|"POST /api/profile/avatar (Multipart + JWT)"| Ctrl["ProfileController"]
+    Ctrl --> Svc["ProfileService"]
+    Svc --> Proc["AvatarImageProcessor"]
+    Proc -->|"MIME + magic bytes + <=2 MB + <=25M px"| Resize["Resize <=512x512 + Fresh BufferedImage"]
+    Resize -->|"Opaque -> JPEG 0.82 / Alpha -> PNG"| Grid["AvatarStorageService (GridFsTemplate)"]
+    Grid --> Atlas["MongoDB GridFS: avatars.files + avatars.chunks"]
+    Svc -->|"Set avatarGridFsId + avatarUrl"| Users["users Collection"]
+```
+
+- **Pure-Java WebP support:** Uses `com.twelvemonkeys.imageio:imageio-webp:3.15.3` so JPEG, PNG, and WebP decode cleanly across Windows and Linux Docker environments without native binaries.
+- **Metadata removal:** Rendering the decoded pixels into a fresh `BufferedImage` strips EXIF, GPS, and comment metadata.
+- **Failure safety:** The new GridFS file is stored before updating `users`; if the user update fails, the new GridFS file is deleted and the previous avatar stays intact. Old GridFS files are deleted only after the user reference update succeeds.
+- **Ownership and IDOR protection:** Every endpoint derives identity strictly from `@AuthenticationPrincipal AuthenticatedUser` (verified JWT); frontend-supplied user IDs are never accepted.
+- **Self-healing missing files:** If a user's `avatarGridFsId` points to a missing GridFS document, `GET /api/profile/avatar` clears the dangling reference and returns HTTP `404`.
+
+## 10. Data Model and Key Indexes
 
 Database: `tomato_live` (MongoDB Atlas).
 
 | Collection | Purpose | Key Indexes and Constraints |
 |---|---|---|
-| `users` | Customers, restaurants, riders, and admin accounts | Unique `email`; index on `role`; `defaultLocation` GeoJSON point for restaurants; `riderCapacity` and `activeAssignmentsCount` for riders |
+| `users` | Customers, restaurants, riders, and admin accounts | Unique `email`; index on `role`; `defaultLocation` GeoJSON point; optional `phone`, `address`, `avatarUrl`, internal `avatarGridFsId`, `updatedAt`; `riderCapacity` and `activeAssignmentsCount` |
 | `menu_items` | Restaurant menu items and INR prices | Linked via `restaurantId` |
 | `orders` | Order lifecycle, items, totals, coordinates, and timestamps | References `customerId`, `restaurantId`, `riderId`; separate `status` and `paymentStatus` fields; `Decimal128` monetary precision |
 | `idempotency_records` | Order creation deduplication | Compound unique index on `(userId, idempotencyKey)` |
@@ -287,27 +322,36 @@ Database: `tomato_live` (MongoDB Atlas).
 | `payments` | Confirmed payment records | Unique `orderId` |
 | `payment_webhook_events` | Audit trail and deduplication for webhooks | `_id = eventId` (unique) |
 | `counters` | Atomic monotonic sequence IDs (`Long`) | `_id = collectionName`, `$inc: { seq: 1 }` |
+| `avatars.files` / `avatars.chunks` | MongoDB GridFS compressed profile pictures and metadata (`userId`, `contentType`, `originalFilename`, `uploadedAt`, dimensions, byte sizes) | Default GridFS indexes on `files.filename`/`uploadDate` and `chunks(files_id, n)` |
 
-## 10. Deployment Architecture
+## 11. Deployment Architecture
 
-The project is currently verified locally with MongoDB Atlas. Cloud hosting for the frontend and backend is planned.
+TOMATO LIVE is deployed using Vercel (frontend), Render (backend via root `Dockerfile`), and MongoDB Atlas (`tomato_live`).
 
 ```mermaid
 flowchart LR
-    User["End User Browser"] -->|"HTTPS"| Vercel["Frontend: Vercel (Planned)"]
-    Vercel -->|"REST + Bearer JWT"| Railway["Backend: Railway (Planned)"]
-    Vercel -.->|"SSE Tracking"| Railway
-    Railway -->|"TLS + MONGODB_URI"| Atlas["MongoDB Atlas: tomato_live (Configured and Verified)"]
-    Railway -.->|"Optional HTTPS"| Groq["Groq API (Optional)"]
+    User["End User Browser"] -->|"HTTPS"| Vercel["Frontend: Vercel (Deployed)"]
+    Vercel -->|"REST + Bearer JWT"| Render["Backend: Render (Docker, Deployed)"]
+    Vercel -.->|"SSE Tracking"| Render
+    Render -->|"TLS + MONGODB_URI"| Atlas["MongoDB Atlas: tomato_live + GridFS"]
+    Render -.->|"Optional HTTPS"| Groq["Groq API (Optional)"]
 ```
 
-| Layer | Technology / Host | Status | Configuration Notes |
+| Layer | Technology / Host | Status | URL / Configuration Notes |
 |---|---|---|---|
-| Frontend | Vercel (React + Vite static build) | Planned | Set `VITE_API_BASE_URL` to deployed backend URL |
-| Backend | Railway (Spring Boot / Java 21) | Planned | Set `MONGODB_URI`, `MONGODB_DATABASE=tomato_live`, `MONGODB_TRANSACTIONS_ENABLED=true`, `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `CORS_ALLOWED_ORIGINS`, `EVAL_MODE`, and optional `GROQ_API_KEY` |
-| Database | MongoDB Atlas (`tomato_live`) | Configured and verified | Replica set supports transactions; `MongoConfig` fails fast on startup if connection fails with no localhost fallback |
+| Frontend | Vercel (React + Vite static build + `frontend/vercel.json`) | Deployed | https://tomato-live-smart-food-dispatch.vercel.app/ (`VITE_API_BASE_URL` points to Render backend) |
+| Backend | Render (multi-stage root `Dockerfile`, Java 21, port `10000`) | Deployed | https://tomato-live-backend-cwtp.onrender.com (Health: `/api/health`, Swagger: `/swagger-ui/index.html`) |
+| Database | MongoDB Atlas (`tomato_live`, replica set + GridFS `avatars`) | Configured and verified | Transactions enabled via `application-prod.yml`; `MongoConfig` fails fast with no localhost fallback |
 
-## 11. Design Decisions & Trade-Offs
+## 12. Automated Test Coverage
+
+Verified with `mvn -o -B test` (`51/51` passing, `0` failures, `0` errors, `0` skipped):
+
+- `ApiContractMockMvcTest` (6), `AuthServiceTest` (4), `DispatchServiceTest` (8), `LocationSupportAndEvalTest` (4), `OrderServiceTest` (8), `PaymentWebhookServiceTest` (6), `ProfileControllerMockMvcTest` (4), and `ProfileServiceTest` (11).
+
+## 13. Design Decisions & Trade-Offs
+
+- **MongoDB GridFS instead of third-party image hosts**: Keeps avatars persistent and backed up inside the existing Atlas database without external credentials, local ephemeral disk paths, or Base64 bloat inside user documents.
 
 - **Numeric sequence IDs (`Long`)**: Backed by an atomic MongoDB `counters` collection so identifiers stay integer-compatible with the automated evaluation API contract.
 - **MongoDB `2dsphere` instead of Redis GEO**: Avoids dual-write synchronization risk and extra infrastructure while keeping geospatial queries indexed in the single source of truth.
