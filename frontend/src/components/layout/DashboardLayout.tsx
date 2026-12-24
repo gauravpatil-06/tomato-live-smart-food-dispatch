@@ -99,12 +99,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
 
         <div className="p-4 border-t border-slate-100 space-y-3">
-          <div className="px-3 py-2 rounded-xl bg-slate-50">
-            <p className="text-sm font-semibold text-[#172033] truncate">{user?.name}</p>
-            <p className="text-xs text-[#64748B] truncate">{user?.email}</p>
-            <span className="inline-block mt-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-red-100 text-[#B71C1C]">
-              {user?.role} #{user?.id}
-            </span>
+          <div className="px-3 py-2.5 rounded-xl bg-slate-50 flex items-center gap-2.5">
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-red-100 text-[#B71C1C] font-bold text-xs flex items-center justify-center shrink-0">
+                {(user?.name || 'U')
+                  .split(' ')
+                  .map((p) => p[0])
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#172033] truncate">{user?.name}</p>
+              <p className="text-xs text-[#64748B] truncate">{user?.email}</p>
+              <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-red-100 text-[#B71C1C]">
+                {user?.role} #{user?.id}
+              </span>
+            </div>
           </div>
           <button
             onClick={handleLogout}

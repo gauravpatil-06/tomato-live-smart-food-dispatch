@@ -14,6 +14,7 @@ public class AppProperties
     private Dispatch dispatch = new Dispatch();
     private MongoDb mongodb = new MongoDb();
     private Groq groq = new Groq();
+    private Cloudinary cloudinary = new Cloudinary();
 
     public Cors getCors()
     {
@@ -83,6 +84,16 @@ public class AppProperties
     public void setGroq(Groq groq)
     {
         this.groq = groq;
+    }
+
+    public Cloudinary getCloudinary()
+    {
+        return cloudinary;
+    }
+
+    public void setCloudinary(Cloudinary cloudinary)
+    {
+        this.cloudinary = cloudinary;
     }
 
     public static class Cors
@@ -297,6 +308,83 @@ public class AppProperties
         public void setTimeoutMs(int timeoutMs)
         {
             this.timeoutMs = timeoutMs;
+        }
+    }
+
+    public static class Cloudinary
+    {
+        private String cloudName;
+        private String apiKey;
+        private String apiSecret;
+        private String folder = "tomato_live/avatars";
+        private long maxAvatarBytes = 2L * 1024L * 1024L;
+        private int timeoutMs = 15000;
+
+        public String getCloudName()
+        {
+            return cloudName;
+        }
+
+        public void setCloudName(String cloudName)
+        {
+            this.cloudName = cloudName;
+        }
+
+        public String getApiKey()
+        {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey)
+        {
+            this.apiKey = apiKey;
+        }
+
+        public String getApiSecret()
+        {
+            return apiSecret;
+        }
+
+        public void setApiSecret(String apiSecret)
+        {
+            this.apiSecret = apiSecret;
+        }
+
+        public String getFolder()
+        {
+            return folder;
+        }
+
+        public void setFolder(String folder)
+        {
+            this.folder = folder;
+        }
+
+        public long getMaxAvatarBytes()
+        {
+            return maxAvatarBytes;
+        }
+
+        public void setMaxAvatarBytes(long maxAvatarBytes)
+        {
+            this.maxAvatarBytes = maxAvatarBytes;
+        }
+
+        public int getTimeoutMs()
+        {
+            return timeoutMs;
+        }
+
+        public void setTimeoutMs(int timeoutMs)
+        {
+            this.timeoutMs = timeoutMs;
+        }
+
+        public boolean isConfigured()
+        {
+            return cloudName != null && !cloudName.isBlank()
+                    && apiKey != null && !apiKey.isBlank()
+                    && apiSecret != null && !apiSecret.isBlank();
         }
     }
 }

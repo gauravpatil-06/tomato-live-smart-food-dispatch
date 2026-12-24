@@ -10,8 +10,10 @@ import {
   Plus,
   RefreshCw,
   ShoppingBag,
+  User,
   UtensilsCrossed,
 } from 'lucide-react';
+import { ProfilePage } from '../profile/ProfilePage';
 import {
   Bar,
   BarChart,
@@ -45,6 +47,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
   { id: 'menu', label: 'Menu Manager', icon: UtensilsCrossed },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 type OrderFilter = 'ALL' | 'WAITING' | 'PREPARING' | 'READY' | 'DONE';
@@ -648,6 +651,8 @@ export const RestaurantDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTab === 'profile' && <ProfilePage />}
 
       <ConfirmModal
         open={rejectTarget !== null}

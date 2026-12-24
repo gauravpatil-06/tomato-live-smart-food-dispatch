@@ -17,7 +17,9 @@ import {
   ShoppingCart,
   Store,
   Trash2,
+  User,
 } from 'lucide-react';
+import { ProfilePage } from '../profile/ProfilePage';
 import { toast } from 'sonner';
 import { SmartImage } from '../../components/common/SmartImage';
 import { StatCard } from '../../components/common/StatCard';
@@ -50,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'orders', label: 'My Orders', icon: ShoppingBag },
   { id: 'tracking', label: 'Live Tracking', icon: MapPin },
   { id: 'support', label: 'AI Support', icon: Bot },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 export const CustomerDashboard: React.FC = () => {
@@ -791,6 +794,9 @@ export const CustomerDashboard: React.FC = () => {
 
       {/* AI SUPPORT TAB */}
       {activeTab === 'support' && <AiSupportChat orders={orders} />}
+
+      {/* PROFILE TAB */}
+      {activeTab === 'profile' && <ProfilePage />}
 
       <ConfirmModal
         open={cancelTargetId !== null}

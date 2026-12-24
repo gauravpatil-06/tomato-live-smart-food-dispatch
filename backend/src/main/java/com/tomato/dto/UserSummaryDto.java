@@ -9,6 +9,7 @@ public class UserSummaryDto
     private String email;
     private UserRole role;
     private int riderCapacity;
+    private String avatarUrl;
 
     public UserSummaryDto()
     {
@@ -71,5 +72,15 @@ public class UserSummaryDto
     public void setRiderCapacity(int riderCapacity)
     {
         this.riderCapacity = riderCapacity;
+    }
+
+    public String getAvatarUrl()
+    {
+        return avatarUrl;
+    }
+
+    public void setAvatarUrl(String avatarUrl)
+    {
+        this.avatarUrl = avatarUrl;
     }
 }

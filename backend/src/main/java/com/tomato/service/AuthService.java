@@ -108,12 +108,14 @@ public class AuthService
 
     private UserSummaryDto toSummary(User user)
     {
-        return new UserSummaryDto(
+        UserSummaryDto dto = new UserSummaryDto(
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
                 user.getRole(),
                 user.getRiderCapacity()
         );
+        dto.setAvatarUrl(user.getAvatarUrl());
+        return dto;
     }
 }

@@ -11,7 +11,9 @@ import {
   Power,
   RefreshCw,
   Truck,
+  User,
 } from 'lucide-react';
+import { ProfilePage } from '../profile/ProfilePage';
 import { toast } from 'sonner';
 import { StatCard } from '../../components/common/StatCard';
 import { OrderStatusBadge } from '../../components/common/StatusBadge';
@@ -33,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'offers', label: 'Delivery Offers', icon: Bell },
   { id: 'deliveries', label: 'Deliveries', icon: Truck },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 export const RiderDashboard: React.FC = () => {
@@ -489,6 +492,7 @@ export const RiderDashboard: React.FC = () => {
           )}
         </div>
       )}
+      {activeTab === 'profile' && <ProfilePage />}
     </DashboardLayout>
   );
 };

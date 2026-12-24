@@ -30,7 +30,17 @@ public class User
 
     private GeoJsonPoint defaultLocation;
 
+    private String phone;
+
+    private String address;
+
+    private String avatarUrl;
+
+    private String avatarPublicId;
+
     private Instant createdAt;
+
+    private Instant updatedAt;
 
     public User()
     {
@@ -124,5 +134,55 @@ public class User
     public void setCreatedAt(Instant createdAt)
     {
         this.createdAt = createdAt;
+    }
+
+    public String getPhone()
+    {
+        return phone;
+    }
+
+    public void setPhone(String phone)
+    {
+        this.phone = phone;
+    }
+
+    public String getAddress()
+    {
+        return address;
+    }
+
+    public void setAddress(String address)
+    {
+        this.address = address;
+    }
+
+    public String getAvatarUrl()
+    {
+        return avatarUrl;
+    }
+
+    public void setAvatarUrl(String avatarUrl)
+    {
+        this.avatarUrl = avatarUrl;
+    }
+
+    public String getAvatarPublicId()
+    {
+        return avatarPublicId;
+    }
+
+    public void setAvatarPublicId(String avatarPublicId)
+    {
+        this.avatarPublicId = avatarPublicId;
+    }
+
+    public Instant getUpdatedAt()
+    {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt)
+    {
+        this.updatedAt = updatedAt;
     }
 }

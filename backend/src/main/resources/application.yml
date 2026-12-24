@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: tomato-live
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 4MB
   data:
     mongodb:
       uri: ${MONGODB_URI}
@@ -52,6 +56,13 @@ app:
     model: ${GROQ_MODEL:llama-3.3-70b-versatile}
     api-url: ${GROQ_API_URL:https://api.groq.com/openai/v1/chat/completions}
     timeout-ms: ${GROQ_TIMEOUT_MS:10000}
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+    folder: ${CLOUDINARY_AVATAR_FOLDER:tomato_live/avatars}
+    max-avatar-bytes: ${AVATAR_MAX_BYTES:2097152}
+    timeout-ms: ${CLOUDINARY_TIMEOUT_MS:15000}
 
 logging:
   level:

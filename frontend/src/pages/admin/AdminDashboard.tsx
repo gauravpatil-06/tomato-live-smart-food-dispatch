@@ -8,9 +8,11 @@ import {
   RefreshCw,
   ShoppingBag,
   Truck,
+  User,
   Users,
   XCircle,
 } from 'lucide-react';
+import { ProfilePage } from '../profile/ProfilePage';
 import {
   Bar,
   BarChart,
@@ -37,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'orders', label: 'Order Monitor', icon: ShoppingBag },
   { id: 'riders', label: 'Rider Fleet', icon: Truck },
   { id: 'payments', label: 'Payment Events', icon: CreditCard },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 const PIE_COLORS = ['#64748B', '#2563EB', '#F59E0B', '#9333EA', '#16A34A', '#E53935'];
@@ -144,7 +147,9 @@ export const AdminDashboard: React.FC = () => {
         </button>
       </div>
 
-      {!overview ? (
+      {activeTab === 'profile' ? (
+        <ProfilePage />
+      ) : !overview ? (
         <CardSkeleton count={4} />
       ) : (
         <>

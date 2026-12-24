@@ -21,6 +21,31 @@ export interface UserSummary {
   email: string;
   role: UserRole;
   riderCapacity: number;
+  avatarUrl?: string | null;
+}
+
+export interface ProfileResponse {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  address: string | null;
+  avatarUrl: string | null;
+  role: UserRole;
+  createdAt: string | null;
+  updatedAt: string | null;
+  avatarStorageConfigured: boolean;
+  riderCapacity?: number | null;
+  activeAssignmentsCount?: number | null;
+  restaurantLocation?: GeoPoint | null;
+  menuItemCount?: number | null;
+  totalOrders?: number | null;
+}
+
+export interface UpdateProfilePayload {
+  name: string;
+  phone?: string;
+  address?: string;
 }
 
 export interface AuthResponse {
