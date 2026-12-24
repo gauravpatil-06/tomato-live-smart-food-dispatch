@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Flame, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useAuthenticatedAvatarUrl } from '../../hooks/useAuthenticatedAvatarUrl';
 
 export interface NavItem {
   id: string;
@@ -29,6 +30,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const avatarBlobUrl = useAuthenticatedAvatarUrl(user?.avatarUrl);
 
   const handleLogout = () => {
     logout();
@@ -100,10 +102,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         <div className="p-4 border-t border-slate-100 space-y-3">
           <div className="px-3 py-2.5 rounded-xl bg-slate-50 flex items-center gap-2.5">
-            {user?.avatarUrl ? (
+            {avatarBlobUrl ? (
               <img
-                src={user.avatarUrl}
-                alt={user.name}
+                src={avatarBlobUrl}
+                alt={user?.name || 'User'}
                 className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
               />
             ) : (

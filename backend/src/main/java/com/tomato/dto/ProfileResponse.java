@@ -19,7 +19,6 @@ public class ProfileResponse
     private UserRole role;
     private Instant createdAt;
     private Instant updatedAt;
-    private boolean avatarStorageConfigured;
 
     // Role-specific read-only metadata
     private Integer riderCapacity;
@@ -116,16 +115,6 @@ public class ProfileResponse
     public void setUpdatedAt(Instant updatedAt)
     {
         this.updatedAt = updatedAt;
-    }
-
-    public boolean isAvatarStorageConfigured()
-    {
-        return avatarStorageConfigured;
-    }
-
-    public void setAvatarStorageConfigured(boolean avatarStorageConfigured)
-    {
-        this.avatarStorageConfigured = avatarStorageConfigured;
     }
 
     public Integer getRiderCapacity()

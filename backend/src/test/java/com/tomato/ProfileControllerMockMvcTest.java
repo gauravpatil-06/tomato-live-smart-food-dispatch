@@ -5,8 +5,12 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
 
 import com.tomato.config.AppProperties;
 import com.tomato.controller.ProfileController;
@@ -17,6 +21,7 @@ import com.tomato.exception.GlobalExceptionHandler;
 import com.tomato.security.JwtAuthenticationFilter;
 import com.tomato.security.JwtService;
 import com.tomato.security.SecurityConfig;
+import com.tomato.service.AvatarStorageService;
 import com.tomato.service.ProfileService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,11 +51,36 @@ class ProfileControllerMockMvcTest
     private ProfileService profileService;
 
     @Test
-    void unauthenticatedProfileRequestReturns401() throws Exception
+    void unauthenticatedProfileAndAvatarRequestsReturn401() throws Exception
     {
         mockMvc.perform(get("/api/profile"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(get("/api/profile/avatar"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void authenticatedAvatarGetReturnsImageHeadersAndBytes() throws Exception
+    {
+        User user = new User();
+        user.setId(39L);
+        user.setEmail("aditi@example.in");
+        user.setRole(UserRole.CUSTOMER);
+        String token = jwtService.generateToken(user);
+
+        byte[] bytes = new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00};
+        when(profileService.getAvatar(any()))
+                .thenReturn(new AvatarStorageService.LoadedAvatar(bytes, "image/jpeg", Instant.now()));
+
+        mockMvc.perform(get("/api/profile/avatar")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(bytes));
     }
 
     @Test

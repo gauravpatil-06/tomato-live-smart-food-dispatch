@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
+import { useAuthenticatedAvatarUrl } from '../../hooks/useAuthenticatedAvatarUrl';
 import { profileService } from '../../services/profileService';
 import type { ProfileResponse } from '../../types';
 import { extractErrorMessage, formatTime } from '../../utils/format';
@@ -63,6 +64,7 @@ export const ProfilePage: React.FC = () => {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const storedAvatarBlobUrl = useAuthenticatedAvatarUrl(profile?.avatarUrl);
 
   const syncForm = (p: ProfileResponse) => {
     setName(p.name || '');
@@ -237,7 +239,7 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
-  const displayedAvatar = previewUrl || profile.avatarUrl;
+  const displayedAvatar = previewUrl || storedAvatarBlobUrl;
 
   return (
     <div className="space-y-6">
@@ -310,7 +312,7 @@ export const ProfilePage: React.FC = () => {
           <div>
             <h3 className="font-bold text-[#172033] text-sm">Profile Picture</h3>
             <p className="text-xs text-[#64748B] mt-0.5">
-              JPEG, PNG, or WebP • max 2 MB • stored securely in persistent cloud storage
+              JPEG, PNG, or WebP • Max 2 MB • Images are automatically compressed and securely stored.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -372,15 +374,6 @@ export const ProfilePage: React.FC = () => {
           </div>
         )}
 
-        {!profile.avatarStorageConfigured && (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
-            Persistent image storage is not configured on this server yet. Set{' '}
-            <code className="font-mono font-semibold">CLOUDINARY_CLOUD_NAME</code>,{' '}
-            <code className="font-mono font-semibold">CLOUDINARY_API_KEY</code>, and{' '}
-            <code className="font-mono font-semibold">CLOUDINARY_API_SECRET</code> in backend
-            environment variables to enable profile picture uploads.
-          </div>
-        )}
       </div>
 
       {/* Contact & Account Details / Edit Form */}

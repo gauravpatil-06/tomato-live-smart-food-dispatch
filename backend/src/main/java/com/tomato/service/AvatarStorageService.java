@@ -1,199 +1,137 @@
 package com.tomato.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Instant;
-import java.util.HexFormat;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tomato.config.AppProperties;
+import com.mongodb.client.gridfs.model.GridFSFile;
 import com.tomato.exception.ApiException;
+import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.gridfs.GridFsResource;
+import org.springframework.data.mongodb.gridfs.GridFsTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestClient;
 
 /**
- * Persistent profile avatar storage backed by Cloudinary signed HTTPS uploads.
- * Never writes images to ephemeral local disk and never stores base64 data in MongoDB.
+ * Persistent profile avatar storage backed by MongoDB Atlas GridFS.
+ * Never writes images to local disk and never stores Base64 strings in user documents.
  */
 @Service
 public class AvatarStorageService
 {
     private static final Logger log = LoggerFactory.getLogger(AvatarStorageService.class);
 
-    private final AppProperties appProperties;
-    private final ObjectMapper objectMapper;
+    private final GridFsTemplate gridFsTemplate;
 
-    public AvatarStorageService(AppProperties appProperties, ObjectMapper objectMapper)
+    public AvatarStorageService(GridFsTemplate avatarGridFsTemplate)
     {
-        this.appProperties = appProperties;
-        this.objectMapper = objectMapper;
+        this.gridFsTemplate = avatarGridFsTemplate;
     }
 
-    public boolean isConfigured()
+    public String storeAvatar(Long userId,
+                              AvatarImageProcessor.CompressedAvatar image,
+                              String originalFilename,
+                              Instant uploadedAt)
     {
-        return appProperties.getCloudinary().isConfigured();
+        String sanitizedOriginal = sanitizeFilename(originalFilename);
+        String storageName = "avatar_user_" + userId + "_" + UUID.randomUUID().toString().substring(0, 8)
+                + "." + image.extension();
+
+        Document metadata = new Document()
+                .append("userId", userId)
+                .append("contentType", image.contentType())
+                .append("originalFilename", sanitizedOriginal)
+                .append("uploadedAt", uploadedAt.toString())
+                .append("width", image.width())
+                .append("height", image.height())
+                .append("originalBytes", image.originalBytes())
+                .append("compressedBytes", image.compressedBytes());
+
+        ObjectId fileId = gridFsTemplate.store(
+                new ByteArrayInputStream(image.bytes()),
+                storageName,
+                image.contentType(),
+                metadata
+        );
+        return fileId.toHexString();
     }
 
-    public StoredAvatar uploadAvatar(Long userId, byte[] imageBytes, String contentType, String extension)
+    public LoadedAvatar loadAvatar(String gridFsId)
     {
-        AppProperties.Cloudinary cfg = appProperties.getCloudinary();
-        if (!cfg.isConfigured())
+        if (gridFsId == null || !ObjectId.isValid(gridFsId))
         {
-            throw new ApiException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Persistent avatar storage is not configured. Set CLOUDINARY_CLOUD_NAME, "
-                            + "CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET on the backend."
-            );
+            return null;
         }
-
-        long timestamp = Instant.now().getEpochSecond();
-        String folder = (cfg.getFolder() != null && !cfg.getFolder().isBlank())
-                ? cfg.getFolder().trim()
-                : "tomato_live/avatars";
-        String publicId = "user_" + userId + "_" + UUID.randomUUID().toString().substring(0, 8);
-
-        Map<String, String> paramsToSign = new TreeMap<>();
-        paramsToSign.put("folder", folder);
-        paramsToSign.put("public_id", publicId);
-        paramsToSign.put("timestamp", String.valueOf(timestamp));
-        String signature = signCloudinaryParams(paramsToSign, cfg.getApiSecret().trim());
-
-        String safeFilename = publicId + "." + extension;
-        ByteArrayResource fileResource = new ByteArrayResource(imageBytes)
+        GridFSFile gridFile = gridFsTemplate.findOne(
+                Query.query(Criteria.where("_id").is(new ObjectId(gridFsId)))
+        );
+        if (gridFile == null)
         {
-            @Override
-            public String getFilename()
-            {
-                return safeFilename;
-            }
-        };
-
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", fileResource);
-        body.add("api_key", cfg.getApiKey().trim());
-        body.add("timestamp", String.valueOf(timestamp));
-        body.add("folder", folder);
-        body.add("public_id", publicId);
-        body.add("signature", signature);
-
-        String url = "https://api.cloudinary.com/v1_1/" + cfg.getCloudName().trim() + "/image/upload";
+            return null;
+        }
+        GridFsResource resource = gridFsTemplate.getResource(gridFile);
         try
         {
-            String raw = buildClient(cfg.getTimeoutMs()).post()
-                    .uri(url)
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(body)
-                    .retrieve()
-                    .body(String.class);
-
-            JsonNode root = objectMapper.readTree(raw);
-            String secureUrl = root.path("secure_url").asText(null);
-            String returnedPublicId = root.path("public_id").asText(null);
-            if (secureUrl == null || secureUrl.isBlank())
-            {
-                throw new ApiException(HttpStatus.BAD_GATEWAY, "Image storage did not return a valid URL");
-            }
-            return new StoredAvatar(secureUrl, returnedPublicId);
+            byte[] bytes = resource.getInputStream().readAllBytes();
+            Document meta = gridFile.getMetadata();
+            String contentType = (meta != null && meta.getString("contentType") != null)
+                    ? meta.getString("contentType")
+                    : "image/jpeg";
+            Instant uploadedAt = gridFile.getUploadDate() != null
+                    ? gridFile.getUploadDate().toInstant()
+                    : Instant.now();
+            return new LoadedAvatar(bytes, contentType, uploadedAt);
         }
-        catch (ApiException ex)
+        catch (IOException ex)
         {
-            throw ex;
-        }
-        catch (Exception ex)
-        {
-            log.warn("Cloudinary avatar upload failed for user {}: {}", userId, ex.getClass().getSimpleName());
-            throw new ApiException(HttpStatus.BAD_GATEWAY,
-                    "Failed to upload profile picture to persistent storage");
+            log.warn("Failed reading GridFS avatar {}: {}", gridFsId, ex.getMessage());
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read profile picture");
         }
     }
 
-    public void deleteAvatarQuietly(String publicId)
+    public void deleteAvatarQuietly(String gridFsId)
     {
-        if (publicId == null || publicId.isBlank())
+        if (gridFsId == null || !ObjectId.isValid(gridFsId))
         {
             return;
         }
-        AppProperties.Cloudinary cfg = appProperties.getCloudinary();
-        if (!cfg.isConfigured())
-        {
-            return;
-        }
-
-        long timestamp = Instant.now().getEpochSecond();
-        Map<String, String> paramsToSign = new TreeMap<>();
-        paramsToSign.put("public_id", publicId);
-        paramsToSign.put("timestamp", String.valueOf(timestamp));
-        String signature = signCloudinaryParams(paramsToSign, cfg.getApiSecret().trim());
-
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("public_id", publicId);
-        body.add("api_key", cfg.getApiKey().trim());
-        body.add("timestamp", String.valueOf(timestamp));
-        body.add("signature", signature);
-
-        String url = "https://api.cloudinary.com/v1_1/" + cfg.getCloudName().trim() + "/image/destroy";
         try
         {
-            buildClient(cfg.getTimeoutMs()).post()
-                    .uri(url)
-                    .contentType(MediaType.MULTIPART_FORM_DATA)
-                    .body(body)
-                    .retrieve()
-                    .body(String.class);
+            gridFsTemplate.delete(Query.query(Criteria.where("_id").is(new ObjectId(gridFsId))));
         }
         catch (Exception ex)
         {
-            log.warn("Cloudinary avatar cleanup failed for {}: {}", publicId, ex.getClass().getSimpleName());
+            log.warn("GridFS avatar cleanup failed for {}: {}", gridFsId, ex.getClass().getSimpleName());
         }
     }
 
-    private RestClient buildClient(int timeoutMs)
+    private String sanitizeFilename(String originalFilename)
     {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(timeoutMs);
-        factory.setReadTimeout(timeoutMs);
-        return RestClient.builder().requestFactory(factory).build();
+        if (originalFilename == null || originalFilename.isBlank())
+        {
+            return "avatar";
+        }
+        String base = originalFilename.replace('\\', '/');
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0)
+        {
+            base = base.substring(slash + 1);
+        }
+        String cleaned = base.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (cleaned.length() > 100)
+        {
+            cleaned = cleaned.substring(cleaned.length() - 100);
+        }
+        return cleaned.isBlank() ? "avatar" : cleaned;
     }
 
-    private String signCloudinaryParams(Map<String, String> sortedParams, String apiSecret)
-    {
-        StringBuilder canonical = new StringBuilder();
-        for (Map.Entry<String, String> entry : sortedParams.entrySet())
-        {
-            if (canonical.length() > 0)
-            {
-                canonical.append('&');
-            }
-            canonical.append(entry.getKey()).append('=').append(entry.getValue());
-        }
-        canonical.append(apiSecret);
-
-        try
-        {
-            MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
-            byte[] digest = sha1.digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        }
-        catch (NoSuchAlgorithmException ex)
-        {
-            throw new IllegalStateException("SHA-1 algorithm unavailable", ex);
-        }
-    }
-
-    public record StoredAvatar(String secureUrl, String publicId)
+    public record LoadedAvatar(byte[] bytes, String contentType, Instant uploadedAt)
     {
     }
 }

@@ -36,7 +36,7 @@ public class User
 
     private String avatarUrl;
 
-    private String avatarPublicId;
+    private String avatarGridFsId;
 
     private Instant createdAt;
 
@@ -166,14 +166,14 @@ public class User
         this.avatarUrl = avatarUrl;
     }
 
-    public String getAvatarPublicId()
+    public String getAvatarGridFsId()
     {
-        return avatarPublicId;
+        return avatarGridFsId;
     }
 
-    public void setAvatarPublicId(String avatarPublicId)
+    public void setAvatarGridFsId(String avatarGridFsId)
     {
-        this.avatarPublicId = avatarPublicId;
+        this.avatarGridFsId = avatarGridFsId;
     }
 
     public Instant getUpdatedAt()

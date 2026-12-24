@@ -34,7 +34,6 @@ export interface ProfileResponse {
   role: UserRole;
   createdAt: string | null;
   updatedAt: string | null;
-  avatarStorageConfigured: boolean;
   riderCapacity?: number | null;
   activeAssignmentsCount?: number | null;
   restaurantLocation?: GeoPoint | null;

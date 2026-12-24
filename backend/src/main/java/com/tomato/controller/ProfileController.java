@@ -1,12 +1,16 @@
 package com.tomato.controller;
 
+import java.util.concurrent.TimeUnit;
+
 import com.tomato.dto.ProfileResponse;
 import com.tomato.dto.UpdateProfileRequest;
 import com.tomato.security.AuthenticatedUser;
+import com.tomato.service.AvatarStorageService;
 import com.tomato.service.ProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,7 +26,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/profile")
-@Tag(name = "Profile", description = "Authenticated user profile and avatar management")
+@Tag(name = "Profile", description = "Authenticated user profile and MongoDB GridFS avatar management")
 public class ProfileController
 {
     private final ProfileService profileService;
@@ -48,8 +52,22 @@ public class ProfileController
         return ResponseEntity.ok(profileService.updateProfile(request, actor));
     }
 
+    @GetMapping("/avatar")
+    @Operation(summary = "Stream the currently authenticated user's avatar image from MongoDB GridFS")
+    public ResponseEntity<byte[]> getAvatar(@AuthenticationPrincipal AuthenticatedUser actor)
+    {
+        AvatarStorageService.LoadedAvatar avatar = profileService.getAvatar(actor);
+        MediaType mediaType = MediaType.parseMediaType(avatar.contentType());
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .contentLength(avatar.bytes().length)
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(avatar.bytes());
+    }
+
     @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload or replace the authenticated user's profile picture")
+    @Operation(summary = "Validate, compress, and store the authenticated user's avatar in MongoDB GridFS")
     public ResponseEntity<ProfileResponse> uploadAvatar(
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal AuthenticatedUser actor)
@@ -58,7 +76,7 @@ public class ProfileController
     }
 
     @DeleteMapping("/avatar")
-    @Operation(summary = "Remove the authenticated user's profile picture")
+    @Operation(summary = "Remove the authenticated user's avatar from MongoDB GridFS")
     public ResponseEntity<ProfileResponse> removeAvatar(@AuthenticationPrincipal AuthenticatedUser actor)
     {
         return ResponseEntity.ok(profileService.removeAvatar(actor));

@@ -14,7 +14,7 @@ public class AppProperties
     private Dispatch dispatch = new Dispatch();
     private MongoDb mongodb = new MongoDb();
     private Groq groq = new Groq();
-    private Cloudinary cloudinary = new Cloudinary();
+    private Avatar avatar = new Avatar();
 
     public Cors getCors()
     {
@@ -86,14 +86,14 @@ public class AppProperties
         this.groq = groq;
     }
 
-    public Cloudinary getCloudinary()
+    public Avatar getAvatar()
     {
-        return cloudinary;
+        return avatar;
     }
 
-    public void setCloudinary(Cloudinary cloudinary)
+    public void setAvatar(Avatar avatar)
     {
-        this.cloudinary = cloudinary;
+        this.avatar = avatar;
     }
 
     public static class Cors
@@ -311,80 +311,51 @@ public class AppProperties
         }
     }
 
-    public static class Cloudinary
+    public static class Avatar
     {
-        private String cloudName;
-        private String apiKey;
-        private String apiSecret;
-        private String folder = "tomato_live/avatars";
-        private long maxAvatarBytes = 2L * 1024L * 1024L;
-        private int timeoutMs = 15000;
+        private long maxBytes = 2L * 1024L * 1024L;
+        private int maxDimension = 512;
+        private float jpegQuality = 0.82f;
+        private String gridfsBucket = "avatars";
 
-        public String getCloudName()
+        public long getMaxBytes()
         {
-            return cloudName;
+            return maxBytes;
         }
 
-        public void setCloudName(String cloudName)
+        public void setMaxBytes(long maxBytes)
         {
-            this.cloudName = cloudName;
+            this.maxBytes = maxBytes;
         }
 
-        public String getApiKey()
+        public int getMaxDimension()
         {
-            return apiKey;
+            return maxDimension;
         }
 
-        public void setApiKey(String apiKey)
+        public void setMaxDimension(int maxDimension)
         {
-            this.apiKey = apiKey;
+            this.maxDimension = maxDimension;
         }
 
-        public String getApiSecret()
+        public float getJpegQuality()
         {
-            return apiSecret;
+            return jpegQuality;
         }
 
-        public void setApiSecret(String apiSecret)
+        public void setJpegQuality(float jpegQuality)
         {
-            this.apiSecret = apiSecret;
+            this.jpegQuality = jpegQuality;
         }
 
-        public String getFolder()
+        public String getGridfsBucket()
         {
-            return folder;
+            return gridfsBucket;
         }
 
-        public void setFolder(String folder)
+        public void setGridfsBucket(String gridfsBucket)
         {
-            this.folder = folder;
-        }
-
-        public long getMaxAvatarBytes()
-        {
-            return maxAvatarBytes;
-        }
-
-        public void setMaxAvatarBytes(long maxAvatarBytes)
-        {
-            this.maxAvatarBytes = maxAvatarBytes;
-        }
-
-        public int getTimeoutMs()
-        {
-            return timeoutMs;
-        }
-
-        public void setTimeoutMs(int timeoutMs)
-        {
-            this.timeoutMs = timeoutMs;
-        }
-
-        public boolean isConfigured()
-        {
-            return cloudName != null && !cloudName.isBlank()
-                    && apiKey != null && !apiKey.isBlank()
-                    && apiSecret != null && !apiSecret.isBlank();
+            this.gridfsBucket = gridfsBucket;
         }
     }
 }

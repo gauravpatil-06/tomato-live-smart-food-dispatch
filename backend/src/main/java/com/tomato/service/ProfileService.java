@@ -2,9 +2,7 @@ package com.tomato.service;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Map;
 
-import com.tomato.config.AppProperties;
 import com.tomato.dto.GeoPointDto;
 import com.tomato.dto.ProfileResponse;
 import com.tomato.dto.UpdateProfileRequest;
@@ -27,27 +25,20 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ProfileService
 {
-    private static final Map<String, String> ALLOWED_CONTENT_TYPES = Map.of(
-            "image/jpeg", "jpg",
-            "image/jpg", "jpg",
-            "image/png", "png",
-            "image/webp", "webp"
-    );
-
     private final UserRepository userRepository;
     private final MongoTemplate mongoTemplate;
+    private final AvatarImageProcessor imageProcessor;
     private final AvatarStorageService avatarStorageService;
-    private final AppProperties appProperties;
 
     public ProfileService(UserRepository userRepository,
                           MongoTemplate mongoTemplate,
-                          AvatarStorageService avatarStorageService,
-                          AppProperties appProperties)
+                          AvatarImageProcessor imageProcessor,
+                          AvatarStorageService avatarStorageService)
     {
         this.userRepository = userRepository;
         this.mongoTemplate = mongoTemplate;
+        this.imageProcessor = imageProcessor;
         this.avatarStorageService = avatarStorageService;
-        this.appProperties = appProperties;
     }
 
     public ProfileResponse getProfile(AuthenticatedUser actor)
@@ -110,78 +101,97 @@ public class ProfileService
             throw new ApiException(HttpStatus.BAD_REQUEST, "Please select an image file to upload");
         }
 
-        long maxBytes = appProperties.getCloudinary().getMaxAvatarBytes();
-        if (file.getSize() > maxBytes)
-        {
-            long maxMb = Math.max(1, maxBytes / (1024L * 1024L));
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Profile picture must be smaller than " + maxMb + " MB");
-        }
-
-        String contentType = file.getContentType() != null
-                ? file.getContentType().trim().toLowerCase()
-                : "";
-        String extension = ALLOWED_CONTENT_TYPES.get(contentType);
-        if (extension == null)
-        {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Unsupported image format. Allowed formats: JPEG, PNG, WebP");
-        }
-
-        byte[] bytes;
+        byte[] rawBytes;
         try
         {
-            bytes = file.getBytes();
+            rawBytes = file.getBytes();
         }
         catch (IOException ex)
         {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read uploaded image file");
         }
 
-        if (!hasValidImageSignature(bytes, extension))
-        {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Uploaded file content does not match a valid JPEG, PNG, or WebP image");
-        }
+        // Validate format, magic bytes, dimensions, strip metadata, and compress BEFORE storing.
+        AvatarImageProcessor.CompressedAvatar compressed =
+                imageProcessor.validateAndCompress(rawBytes, file.getContentType());
 
-        AvatarStorageService.StoredAvatar stored =
-                avatarStorageService.uploadAvatar(user.getId(), bytes, contentType, extension);
-
-        String previousPublicId = user.getAvatarPublicId();
         Instant now = Instant.now();
-
-        User updated = mongoTemplate.findAndModify(
-                Query.query(Criteria.where("_id").is(user.getId())),
-                new Update()
-                        .set("avatarUrl", stored.secureUrl())
-                        .set("avatarPublicId", stored.publicId())
-                        .set("updatedAt", now),
-                FindAndModifyOptions.options().returnNew(true),
-                User.class
+        String newGridFsId = avatarStorageService.storeAvatar(
+                user.getId(),
+                compressed,
+                file.getOriginalFilename(),
+                now
         );
+
+        String previousGridFsId = user.getAvatarGridFsId();
+        String avatarEndpoint = "/api/profile/avatar?v=" + now.toEpochMilli();
+
+        User updated;
+        try
+        {
+            updated = mongoTemplate.findAndModify(
+                    Query.query(Criteria.where("_id").is(user.getId())),
+                    new Update()
+                            .set("avatarGridFsId", newGridFsId)
+                            .set("avatarUrl", avatarEndpoint)
+                            .set("updatedAt", now),
+                    FindAndModifyOptions.options().returnNew(true),
+                    User.class
+            );
+        }
+        catch (RuntimeException ex)
+        {
+            // Preserve previous avatar and clean up orphaned GridFS upload on DB failure.
+            avatarStorageService.deleteAvatarQuietly(newGridFsId);
+            throw ex;
+        }
 
         if (updated == null)
         {
-            avatarStorageService.deleteAvatarQuietly(stored.publicId());
+            avatarStorageService.deleteAvatarQuietly(newGridFsId);
             throw new ApiException(HttpStatus.NOT_FOUND, "User profile not found");
         }
 
-        if (previousPublicId != null && !previousPublicId.equals(stored.publicId()))
+        if (previousGridFsId != null && !previousGridFsId.equals(newGridFsId))
         {
-            avatarStorageService.deleteAvatarQuietly(previousPublicId);
+            avatarStorageService.deleteAvatarQuietly(previousGridFsId);
         }
 
         return toResponse(updated);
     }
 
+    public AvatarStorageService.LoadedAvatar getAvatar(AuthenticatedUser actor)
+    {
+        User user = requireAuthenticatedUser(actor);
+        String gridFsId = user.getAvatarGridFsId();
+        if (gridFsId == null || gridFsId.isBlank())
+        {
+            throw new ApiException(HttpStatus.NOT_FOUND, "No profile picture found");
+        }
+
+        AvatarStorageService.LoadedAvatar loaded = avatarStorageService.loadAvatar(gridFsId);
+        if (loaded == null)
+        {
+            // Self-heal dangling reference if the GridFS file is missing.
+            mongoTemplate.updateFirst(
+                    Query.query(Criteria.where("_id").is(user.getId()).and("avatarGridFsId").is(gridFsId)),
+                    new Update().unset("avatarGridFsId").unset("avatarUrl"),
+                    User.class
+            );
+            throw new ApiException(HttpStatus.NOT_FOUND, "Profile picture is unavailable");
+        }
+        return loaded;
+    }
+
     public ProfileResponse removeAvatar(AuthenticatedUser actor)
     {
         User user = requireAuthenticatedUser(actor);
-        String previousPublicId = user.getAvatarPublicId();
+        String previousGridFsId = user.getAvatarGridFsId();
 
         User updated = mongoTemplate.findAndModify(
                 Query.query(Criteria.where("_id").is(user.getId())),
                 new Update()
+                        .unset("avatarGridFsId")
                         .unset("avatarUrl")
                         .unset("avatarPublicId")
                         .set("updatedAt", Instant.now()),
@@ -194,9 +204,9 @@ public class ProfileService
             throw new ApiException(HttpStatus.NOT_FOUND, "User profile not found");
         }
 
-        if (previousPublicId != null && !previousPublicId.isBlank())
+        if (previousGridFsId != null && !previousGridFsId.isBlank())
         {
-            avatarStorageService.deleteAvatarQuietly(previousPublicId);
+            avatarStorageService.deleteAvatarQuietly(previousGridFsId);
         }
 
         return toResponse(updated);
@@ -228,31 +238,6 @@ public class ProfileService
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private boolean hasValidImageSignature(byte[] bytes, String extension)
-    {
-        if (bytes == null || bytes.length < 12)
-        {
-            return false;
-        }
-        return switch (extension)
-        {
-            case "jpg" -> (bytes[0] & 0xFF) == 0xFF
-                    && (bytes[1] & 0xFF) == 0xD8
-                    && (bytes[2] & 0xFF) == 0xFF;
-            case "png" -> (bytes[0] & 0xFF) == 0x89
-                    && (bytes[1] & 0xFF) == 0x50
-                    && (bytes[2] & 0xFF) == 0x4E
-                    && (bytes[3] & 0xFF) == 0x47
-                    && (bytes[4] & 0xFF) == 0x0D
-                    && (bytes[5] & 0xFF) == 0x0A
-                    && (bytes[6] & 0xFF) == 0x1A
-                    && (bytes[7] & 0xFF) == 0x0A;
-            case "webp" -> bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
-            default -> false;
-        };
-    }
-
     private ProfileResponse toResponse(User user)
     {
         ProfileResponse response = new ProfileResponse();
@@ -265,7 +250,6 @@ public class ProfileService
         response.setRole(user.getRole());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());
-        response.setAvatarStorageConfigured(avatarStorageService.isConfigured());
 
         UserRole role = user.getRole();
         if (role == UserRole.RIDER)

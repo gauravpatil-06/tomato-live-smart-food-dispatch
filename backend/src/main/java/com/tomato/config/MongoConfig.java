@@ -12,10 +12,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.PartialIndexFilter;
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.gridfs.GridFsTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -43,6 +45,17 @@ public class MongoConfig
     public TransactionTemplate transactionTemplate(PlatformTransactionManager transactionManager)
     {
         return new TransactionTemplate(transactionManager);
+    }
+
+    @Bean
+    public GridFsTemplate avatarGridFsTemplate(MongoDatabaseFactory dbFactory, MongoConverter converter)
+    {
+        String bucket = appProperties.getAvatar().getGridfsBucket();
+        if (bucket == null || bucket.isBlank())
+        {
+            bucket = "avatars";
+        }
+        return new GridFsTemplate(dbFactory, converter, bucket);
     }
 
     /**
